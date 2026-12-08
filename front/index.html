@@ -120,7 +120,7 @@
 
       <footer class="security-note">
         <span class="dot"></span>
-        <span id="authVersionLabel">v1.2.0 · Cifrado local AES-256-GCM</span>
+        <span id="authVersionLabel">v1.2.1 · Cifrado local AES-256-GCM</span>
       </footer>
     </main>
 
@@ -134,11 +134,29 @@
           <span class="topbar-meta" id="vaultCount">0 registros locales</span>
         </div>
         <div class="topbar-actions">
-          <button type="button" id="settingsBtn" class="btn btn-ghost" title="Huella, actualizaciones y respaldos">
-            Ajustes
+          <button
+            type="button"
+            id="settingsBtn"
+            class="topbar-icon-btn"
+            aria-label="Ajustes"
+            title="Ajustes"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
           </button>
-          <button type="button" id="lockBtn" class="btn btn-ghost btn-danger-ghost" title="Bloquear bóveda">
-            Bloquear
+          <button
+            type="button"
+            id="lockBtn"
+            class="topbar-icon-btn danger"
+            aria-label="Bloquear bóveda"
+            title="Bloquear"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2.5"></rect>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+            </svg>
           </button>
         </div>
       </header>
@@ -410,7 +428,7 @@
         <section class="settings-block">
           <div class="settings-block-head">
             <h3>Actualizaciones sin reinstalar</h3>
-            <span id="otaVersionBadge" class="badge">v1.2.0</span>
+            <span id="otaVersionBadge" class="badge">v1.2.1</span>
           </div>
           <p class="settings-desc">
             Pega la URL HTTPS de tu archivo <code>update.json</code> (por ejemplo en GitHub Pages) para recibir mejoras sin volver a instalar el APK.

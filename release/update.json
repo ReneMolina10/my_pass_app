@@ -1,7 +1,7 @@
 {
-  "version": "1.2.0",
-  "notes": "Login solo con icono de huella y tarjetas en lista colapsable",
-  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.2.0.zip",
-  "sha256": "0a3096c9f4cdc46883c164969fac74ed6d75852ffb5c83ad5ad7f3f3dbebb20f",
-  "publishedAt": "2026-12-08T02:16:15.112Z"
+  "version": "1.2.1",
+  "notes": "Iconos de Ajustes y Bloquear en el header",
+  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.2.1.zip",
+  "sha256": "99b40452b9f3e48e936fdeeee3541569953a4e710ddcc73b6459ccc4ab6ee134",
+  "publishedAt": "2026-12-08T02:22:27.652Z"
 }
