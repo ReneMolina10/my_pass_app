@@ -2,7 +2,7 @@
  * Servicio de Actualizaciones OTA (sin reinstalar el APK)
  */
 
-export const APP_VERSION = "1.1.0";
+export const APP_VERSION = "1.2.0";
 export const DEFAULT_UPDATE_URL =
   "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/update.json";
 

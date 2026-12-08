@@ -33,19 +33,30 @@
         <p class="subtitle">Contraseñas, bases de datos y servidores · 100% local</p>
       </header>
 
-      <!-- Botón rápido de huella dactilar (solo si está activada en Android) -->
-      <button type="button" id="biometricUnlockBtn" class="btn biometric-hero-btn hidden">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 11a2 2 0 0 1 2 2c0 2.5-.8 4.8-2 6.5"></path>
-          <path d="M8.5 13a3.5 3.5 0 0 1 7 0c0 3.2-1 6-2.5 8"></path>
-          <path d="M6 12a6 6 0 0 1 12 0c0 3.6-.8 6.5-2 8.5"></path>
-          <path d="M4 10.5a8.5 8.5 0 0 1 16 0"></path>
-          <path d="M9.8 18.5c.7-1.5 1.2-3.4 1.2-5.5"></path>
-        </svg>
-        <span>Desbloquear con huella dactilar</span>
-      </button>
+      <!-- Acceso rápido solo con icono de huella dactilar (cuando está activa) -->
+      <div id="biometricOnlyBox" class="biometric-only-box hidden">
+        <button
+          type="button"
+          id="biometricUnlockBtn"
+          class="biometric-icon-btn"
+          aria-label="Desbloquear con huella dactilar"
+          title="Desbloquear con huella dactilar"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 11a2 2 0 0 1 2 2c0 2.5-.8 4.8-2 6.5"></path>
+            <path d="M8.5 13a3.5 3.5 0 0 1 7 0c0 3.2-1 6-2.5 8"></path>
+            <path d="M6 12a6 6 0 0 1 12 0c0 3.6-.8 6.5-2 8.5"></path>
+            <path d="M4 10.5a8.5 8.5 0 0 1 16 0"></path>
+            <path d="M9.8 18.5c.7-1.5 1.2-3.4 1.2-5.5"></path>
+          </svg>
+        </button>
+        <p id="bioAuthError" class="error-msg hidden" role="alert"></p>
+        <button type="button" id="showMasterFallbackBtn" class="link-btn fallback-link">
+          Usar clave maestra
+        </button>
+      </div>
 
-      <section class="card auth-card" aria-labelledby="authCardTitle">
+      <section id="authCard" class="card auth-card" aria-labelledby="authCardTitle">
         <h2 id="authCardTitle">Configura tu clave maestra</h2>
         <p id="authCardDesc" class="card-desc">
           Crea una clave maestra para cifrar tu bóveda local. Después podrás activar el acceso con huella dactilar.
@@ -109,7 +120,7 @@
 
       <footer class="security-note">
         <span class="dot"></span>
-        <span id="authVersionLabel">v1.1.0 · Cifrado local AES-256-GCM</span>
+        <span id="authVersionLabel">v1.2.0 · Cifrado local AES-256-GCM</span>
       </footer>
     </main>
 
@@ -399,7 +410,7 @@
         <section class="settings-block">
           <div class="settings-block-head">
             <h3>Actualizaciones sin reinstalar</h3>
-            <span id="otaVersionBadge" class="badge">v1.1.0</span>
+            <span id="otaVersionBadge" class="badge">v1.2.0</span>
           </div>
           <p class="settings-desc">
             Pega la URL HTTPS de tu archivo <code>update.json</code> (por ejemplo en GitHub Pages) para recibir mejoras sin volver a instalar el APK.

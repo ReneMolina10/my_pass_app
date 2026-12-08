@@ -1,7 +1,7 @@
 {
-  "version": "1.1.0",
-  "notes": "Actualización v1.1.0",
-  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.1.0.zip",
-  "sha256": "50c9bfe3798e949f37bcb4def608f7f7d11439c6103b7a62f3cc7ae31fb8c413",
-  "publishedAt": "2026-12-08T01:55:32.653Z"
+  "version": "1.2.0",
+  "notes": "Login solo con icono de huella y tarjetas en lista colapsable",
+  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.2.0.zip",
+  "sha256": "109589f2433354b7343f75a60348eebafc4417fa63b52db416efaa4d066be845",
+  "publishedAt": "2026-12-08T02:13:09.583Z"
 }

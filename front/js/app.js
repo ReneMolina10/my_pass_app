@@ -31,7 +31,11 @@ const ui = {
   cryptoWarning: document.getElementById("cryptoWarning"),
   authScreen: document.getElementById("authScreen"),
   vaultScreen: document.getElementById("vaultScreen"),
+  biometricOnlyBox: document.getElementById("biometricOnlyBox"),
   biometricUnlockBtn: document.getElementById("biometricUnlockBtn"),
+  bioAuthError: document.getElementById("bioAuthError"),
+  showMasterFallbackBtn: document.getElementById("showMasterFallbackBtn"),
+  authCard: document.getElementById("authCard"),
   authCardTitle: document.getElementById("authCardTitle"),
   authCardDesc: document.getElementById("authCardDesc"),
   authForm: document.getElementById("authForm"),
@@ -120,6 +124,8 @@ const state = {
   selectedType: "all",
   searchQuery: "",
   revealedIds: new Set(),
+  expandedIds: new Set(),
+  showingMasterFallback: false,
   bioStatus: { supported: false, available: false, enabled: false, reason: "" },
   otaInfo: { supported: false, activeVersion: backend.APP_VERSION, isUsingOta: false, updateUrl: "" },
   pendingOta: null,
@@ -177,7 +183,11 @@ async function refreshBiometricStatus() {
   state.bioStatus = await backend.biometric.getStatus();
 
   const canQuickUnlock = state.vaultExists && state.bioStatus.available && state.bioStatus.enabled;
-  ui.biometricUnlockBtn.classList.toggle("hidden", !canQuickUnlock);
+  ui.biometricOnlyBox.classList.toggle("hidden", !canQuickUnlock);
+  ui.authCard.classList.toggle("hidden", canQuickUnlock && !state.showingMasterFallback);
+  ui.showMasterFallbackBtn.textContent = state.showingMasterFallback
+    ? "Ocultar clave maestra"
+    : "Usar clave maestra";
 
   if (!state.bioStatus.supported) {
     ui.bioBadge.textContent = "Solo Android";
@@ -213,6 +223,7 @@ async function refreshBiometricStatus() {
 
 async function unlockWithBiometric() {
   hideError(ui.authError);
+  hideError(ui.bioAuthError);
   try {
     const secret = await backend.biometric.authenticate();
     await backend.vault.unlockVault(secret);
@@ -221,7 +232,7 @@ async function unlockWithBiometric() {
   } catch (err) {
     const msg = err?.message || "";
     if (msg && !msg.toLowerCase().includes("cancel") && !msg.toLowerCase().includes("maestra")) {
-      showError(ui.authError, msg);
+      showError(ui.bioAuthError, msg);
     }
   }
 }
@@ -320,6 +331,8 @@ function showVaultScreen() {
 function lockVault(reason = "Bóveda bloqueada") {
   backend.vault.lock();
   state.revealedIds.clear();
+  state.expandedIds.clear();
+  state.showingMasterFallback = false;
   clearTimeout(state.inactivityTimer);
   closeEntryModal();
   closeSettingsModal();
@@ -405,33 +418,25 @@ function renderEntries() {
 
   for (const entry of entries) {
     const type = entry.type || RECORD_TYPES.PASSWORD;
+    const isExpanded = state.expandedIds.has(entry.id);
+
     const card = document.createElement("article");
-    card.className = "entry-card";
+    card.className = isExpanded ? "entry-card expanded" : "entry-card";
 
-    // Encabezado
-    const top = document.createElement("div");
-    top.className = "entry-top";
+    // Fila compacta en una sola línea + botón expandir/colapsar
+    const row = document.createElement("div");
+    row.className = "entry-row";
 
-    const info = document.createElement("div");
+    const rowMain = document.createElement("div");
+    rowMain.className = "entry-row-main";
+
     const titleEl = document.createElement("h3");
     titleEl.className = "entry-title";
     titleEl.textContent = entry.title;
+    rowMain.append(titleEl);
 
-    const subEl = document.createElement("p");
-    subEl.className = "entry-subtitle";
-    if (type === RECORD_TYPES.DATABASE) {
-      subEl.textContent = `${entry.host || "local"}${entry.port ? `:${entry.port}` : ""}${entry.dbName ? ` / ${entry.dbName}` : ""}`;
-    } else if (type === RECORD_TYPES.SERVER) {
-      subEl.textContent = `${entry.username ? `${entry.username}@` : ""}${entry.host}${entry.port ? `:${entry.port}` : ""}`;
-    } else if (type === RECORD_TYPES.SECRET) {
-      subEl.textContent = entry.endpoint || "Clave / Token privado";
-    } else {
-      subEl.textContent = entry.username || "";
-    }
-    info.append(titleEl, subEl);
-
-    const badgesWrap = document.createElement("div");
-    badgesWrap.className = "badges-wrap";
+    const rowRight = document.createElement("div");
+    rowRight.className = "entry-row-right";
 
     const typeBadge = document.createElement("span");
     if (type === RECORD_TYPES.DATABASE) {
@@ -442,169 +447,216 @@ function renderEntries() {
       typeBadge.textContent = entry.protocol || "Servidor";
     } else if (type === RECORD_TYPES.SECRET) {
       typeBadge.className = "badge badge-secret";
-      typeBadge.textContent = "API / Clave";
+      typeBadge.textContent = "API";
     } else {
       typeBadge.className = "badge";
-      typeBadge.textContent = entry.category || "Contraseña";
+      typeBadge.textContent = entry.category || "Clave";
     }
-    badgesWrap.append(typeBadge);
+    rowRight.append(typeBadge);
 
     if (entry.environment) {
       const envBadge = document.createElement("span");
       envBadge.className = "badge badge-env";
       envBadge.textContent = entry.environment;
-      badgesWrap.append(envBadge);
+      rowRight.append(envBadge);
     }
 
-    top.append(info, badgesWrap);
-    card.append(top);
+    const collapseBtn = document.createElement("button");
+    collapseBtn.type = "button";
+    collapseBtn.className = "collapse-btn";
+    collapseBtn.setAttribute("aria-expanded", String(isExpanded));
+    collapseBtn.setAttribute("aria-label", isExpanded ? "Colapsar información" : "Expandir información");
+    collapseBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
 
-    // Detalles técnicos por tipo
-    if (type === RECORD_TYPES.DATABASE) {
-      const grid = document.createElement("div");
-      grid.className = "meta-grid";
-      if (entry.username) grid.append(makeMetaItem("Usuario", entry.username));
-      if (entry.dbName) grid.append(makeMetaItem("Base de datos", entry.dbName));
-      if (entry.host) grid.append(makeMetaItem("Host : Puerto", `${entry.host}${entry.port ? `:${entry.port}` : ""}`));
-      if (entry.sslMode) grid.append(makeMetaItem("SSL", entry.sslMode));
-      card.append(grid);
-      if (entry.password) card.append(makeSecretRow(entry.password, entry.id));
-    } else if (type === RECORD_TYPES.SERVER) {
-      const grid = document.createElement("div");
-      grid.className = "meta-grid";
-      grid.append(makeMetaItem("Host / IP", `${entry.host}${entry.port ? `:${entry.port}` : ""}`));
-      if (entry.username) grid.append(makeMetaItem("Usuario", entry.username));
-      if (entry.privateKey) grid.append(makeMetaItem("Clave SSH / PEM", "Guardada y cifrada", true));
-      card.append(grid);
-      if (entry.password) card.append(makeSecretRow(entry.password, entry.id));
-    } else if (type === RECORD_TYPES.SECRET) {
-      const grid = document.createElement("div");
-      grid.className = "meta-grid";
-      if (entry.apiKey) grid.append(makeMetaItem("API Key / ID", entry.apiKey, true));
-      if (entry.endpoint) grid.append(makeMetaItem("Endpoint", entry.endpoint, true));
-      if (grid.children.length > 0) card.append(grid);
-      if (entry.secretValue) card.append(makeSecretRow(entry.secretValue, entry.id));
-    } else {
-      if (entry.url) {
-        const grid = document.createElement("div");
-        grid.className = "meta-grid";
-        grid.append(makeMetaItem("URL", entry.url, true));
-        card.append(grid);
-      }
-      card.append(makeSecretRow(entry.password, entry.id));
-    }
-
-    if (entry.notes) {
-      const notesEl = document.createElement("p");
-      notesEl.className = "entry-notes";
-      notesEl.textContent = entry.notes;
-      card.append(notesEl);
-    }
-
-    // Acciones rápidas según el tipo
-    const actions = document.createElement("div");
-    actions.className = "entry-actions";
-
-    if (type === RECORD_TYPES.DATABASE) {
-      const uriBtn = document.createElement("button");
-      uriBtn.type = "button";
-      uriBtn.className = "btn btn-primary";
-      uriBtn.textContent = "Copiar URI";
-      uriBtn.addEventListener("click", () =>
-        copyText(backend.vault.buildConnectionString(entry), "Cadena de conexión")
-      );
-      actions.append(uriBtn);
-
-      if (entry.password) {
-        const passBtn = document.createElement("button");
-        passBtn.type = "button";
-        passBtn.className = "btn btn-secondary";
-        passBtn.textContent = "Copiar clave";
-        passBtn.addEventListener("click", () => copyText(entry.password, "Contraseña BD"));
-        actions.append(passBtn);
-      }
-    } else if (type === RECORD_TYPES.SERVER) {
-      const cmdBtn = document.createElement("button");
-      cmdBtn.type = "button";
-      cmdBtn.className = "btn btn-primary";
-      cmdBtn.textContent = entry.protocol === "SSH" ? "Copiar SSH" : "Copiar acceso";
-      cmdBtn.addEventListener("click", () =>
-        copyText(backend.vault.buildServerCommand(entry), "Comando de acceso")
-      );
-      actions.append(cmdBtn);
-
-      if (entry.password) {
-        const passBtn = document.createElement("button");
-        passBtn.type = "button";
-        passBtn.className = "btn btn-secondary";
-        passBtn.textContent = "Copiar clave";
-        passBtn.addEventListener("click", () => copyText(entry.password, "Contraseña"));
-        actions.append(passBtn);
-      }
-      if (entry.privateKey) {
-        const keyBtn = document.createElement("button");
-        keyBtn.type = "button";
-        keyBtn.className = "btn btn-secondary";
-        keyBtn.textContent = "Copiar PEM";
-        keyBtn.addEventListener("click", () => copyText(entry.privateKey, "Clave privada SSH"));
-        actions.append(keyBtn);
-      }
-    } else if (type === RECORD_TYPES.SECRET) {
-      if (entry.apiKey) {
-        const keyBtn = document.createElement("button");
-        keyBtn.type = "button";
-        keyBtn.className = "btn btn-secondary";
-        keyBtn.textContent = "Copiar Key";
-        keyBtn.addEventListener("click", () => copyText(entry.apiKey, "API Key"));
-        actions.append(keyBtn);
-      }
-      if (entry.secretValue) {
-        const secBtn = document.createElement("button");
-        secBtn.type = "button";
-        secBtn.className = "btn btn-primary";
-        secBtn.textContent = "Copiar Secret";
-        secBtn.addEventListener("click", () => copyText(entry.secretValue, "Secret / Token"));
-        actions.append(secBtn);
-      }
-    } else {
-      const userBtn = document.createElement("button");
-      userBtn.type = "button";
-      userBtn.className = "btn btn-secondary";
-      userBtn.textContent = "Copiar usuario";
-      userBtn.addEventListener("click", () => copyText(entry.username, "Usuario"));
-
-      const passBtn = document.createElement("button");
-      passBtn.type = "button";
-      passBtn.className = "btn btn-primary";
-      passBtn.textContent = "Copiar clave";
-      passBtn.addEventListener("click", () => copyText(entry.password, "Contraseña"));
-      actions.append(userBtn, passBtn);
-    }
-
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "btn btn-ghost";
-    editBtn.textContent = "Editar";
-    editBtn.addEventListener("click", () => openEntryModal(entry));
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "btn btn-ghost btn-danger-ghost";
-    deleteBtn.textContent = "Eliminar";
-    deleteBtn.addEventListener("click", async () => {
-      if (!window.confirm(`¿Eliminar "${entry.title}" de tu bóveda local?`)) return;
-      try {
-        await backend.vault.deleteEntry(entry.id);
+    const toggleExpand = () => {
+      if (state.expandedIds.has(entry.id)) {
+        state.expandedIds.delete(entry.id);
         state.revealedIds.delete(entry.id);
-        renderEntries();
-        showToast("Registro eliminado");
-      } catch (err) {
-        showToast(err.message);
+      } else {
+        state.expandedIds.add(entry.id);
       }
+      renderEntries();
+    };
+
+    row.addEventListener("click", toggleExpand);
+    collapseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleExpand();
     });
 
-    actions.append(editBtn, deleteBtn);
-    card.append(actions);
+    rowRight.append(collapseBtn);
+    row.append(rowMain, rowRight);
+    card.append(row);
+
+    // Contenido desplegable (solo si está expandido)
+    if (isExpanded) {
+      const body = document.createElement("div");
+      body.className = "entry-body";
+
+      const subEl = document.createElement("p");
+      subEl.className = "entry-subtitle";
+      if (type === RECORD_TYPES.DATABASE) {
+        subEl.textContent = `${entry.host || "local"}${entry.port ? `:${entry.port}` : ""}${entry.dbName ? ` / ${entry.dbName}` : ""}`;
+      } else if (type === RECORD_TYPES.SERVER) {
+        subEl.textContent = `${entry.username ? `${entry.username}@` : ""}${entry.host}${entry.port ? `:${entry.port}` : ""}`;
+      } else if (type === RECORD_TYPES.SECRET) {
+        subEl.textContent = entry.endpoint || "Clave / Token privado";
+      } else {
+        subEl.textContent = entry.username || "";
+      }
+      if (subEl.textContent) body.append(subEl);
+
+      // Detalles técnicos por tipo
+      if (type === RECORD_TYPES.DATABASE) {
+        const grid = document.createElement("div");
+        grid.className = "meta-grid";
+        if (entry.username) grid.append(makeMetaItem("Usuario", entry.username));
+        if (entry.dbName) grid.append(makeMetaItem("Base de datos", entry.dbName));
+        if (entry.host) grid.append(makeMetaItem("Host : Puerto", `${entry.host}${entry.port ? `:${entry.port}` : ""}`));
+        if (entry.sslMode) grid.append(makeMetaItem("SSL", entry.sslMode));
+        body.append(grid);
+        if (entry.password) body.append(makeSecretRow(entry.password, entry.id));
+      } else if (type === RECORD_TYPES.SERVER) {
+        const grid = document.createElement("div");
+        grid.className = "meta-grid";
+        grid.append(makeMetaItem("Host / IP", `${entry.host}${entry.port ? `:${entry.port}` : ""}`));
+        if (entry.username) grid.append(makeMetaItem("Usuario", entry.username));
+        if (entry.privateKey) grid.append(makeMetaItem("Clave SSH / PEM", "Guardada y cifrada", true));
+        body.append(grid);
+        if (entry.password) body.append(makeSecretRow(entry.password, entry.id));
+      } else if (type === RECORD_TYPES.SECRET) {
+        const grid = document.createElement("div");
+        grid.className = "meta-grid";
+        if (entry.apiKey) grid.append(makeMetaItem("API Key / ID", entry.apiKey, true));
+        if (entry.endpoint) grid.append(makeMetaItem("Endpoint", entry.endpoint, true));
+        if (grid.children.length > 0) body.append(grid);
+        if (entry.secretValue) body.append(makeSecretRow(entry.secretValue, entry.id));
+      } else {
+        if (entry.url) {
+          const grid = document.createElement("div");
+          grid.className = "meta-grid";
+          grid.append(makeMetaItem("URL", entry.url, true));
+          body.append(grid);
+        }
+        body.append(makeSecretRow(entry.password, entry.id));
+      }
+
+      if (entry.notes) {
+        const notesEl = document.createElement("p");
+        notesEl.className = "entry-notes";
+        notesEl.textContent = entry.notes;
+        body.append(notesEl);
+      }
+
+      // Acciones rápidas según el tipo
+      const actions = document.createElement("div");
+      actions.className = "entry-actions";
+
+      if (type === RECORD_TYPES.DATABASE) {
+        const uriBtn = document.createElement("button");
+        uriBtn.type = "button";
+        uriBtn.className = "btn btn-primary";
+        uriBtn.textContent = "Copiar URI";
+        uriBtn.addEventListener("click", () =>
+          copyText(backend.vault.buildConnectionString(entry), "Cadena de conexión")
+        );
+        actions.append(uriBtn);
+
+        if (entry.password) {
+          const passBtn = document.createElement("button");
+          passBtn.type = "button";
+          passBtn.className = "btn btn-secondary";
+          passBtn.textContent = "Copiar clave";
+          passBtn.addEventListener("click", () => copyText(entry.password, "Contraseña BD"));
+          actions.append(passBtn);
+        }
+      } else if (type === RECORD_TYPES.SERVER) {
+        const cmdBtn = document.createElement("button");
+        cmdBtn.type = "button";
+        cmdBtn.className = "btn btn-primary";
+        cmdBtn.textContent = entry.protocol === "SSH" ? "Copiar SSH" : "Copiar acceso";
+        cmdBtn.addEventListener("click", () =>
+          copyText(backend.vault.buildServerCommand(entry), "Comando de acceso")
+        );
+        actions.append(cmdBtn);
+
+        if (entry.password) {
+          const passBtn = document.createElement("button");
+          passBtn.type = "button";
+          passBtn.className = "btn btn-secondary";
+          passBtn.textContent = "Copiar clave";
+          passBtn.addEventListener("click", () => copyText(entry.password, "Contraseña"));
+          actions.append(passBtn);
+        }
+        if (entry.privateKey) {
+          const keyBtn = document.createElement("button");
+          keyBtn.type = "button";
+          keyBtn.className = "btn btn-secondary";
+          keyBtn.textContent = "Copiar PEM";
+          keyBtn.addEventListener("click", () => copyText(entry.privateKey, "Clave privada SSH"));
+          actions.append(keyBtn);
+        }
+      } else if (type === RECORD_TYPES.SECRET) {
+        if (entry.apiKey) {
+          const keyBtn = document.createElement("button");
+          keyBtn.type = "button";
+          keyBtn.className = "btn btn-secondary";
+          keyBtn.textContent = "Copiar Key";
+          keyBtn.addEventListener("click", () => copyText(entry.apiKey, "API Key"));
+          actions.append(keyBtn);
+        }
+        if (entry.secretValue) {
+          const secBtn = document.createElement("button");
+          secBtn.type = "button";
+          secBtn.className = "btn btn-primary";
+          secBtn.textContent = "Copiar Secret";
+          secBtn.addEventListener("click", () => copyText(entry.secretValue, "Secret / Token"));
+          actions.append(secBtn);
+        }
+      } else {
+        const userBtn = document.createElement("button");
+        userBtn.type = "button";
+        userBtn.className = "btn btn-secondary";
+        userBtn.textContent = "Copiar usuario";
+        userBtn.addEventListener("click", () => copyText(entry.username, "Usuario"));
+
+        const passBtn = document.createElement("button");
+        passBtn.type = "button";
+        passBtn.className = "btn btn-primary";
+        passBtn.textContent = "Copiar clave";
+        passBtn.addEventListener("click", () => copyText(entry.password, "Contraseña"));
+        actions.append(userBtn, passBtn);
+      }
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-ghost";
+      editBtn.textContent = "Editar";
+      editBtn.addEventListener("click", () => openEntryModal(entry));
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "btn btn-ghost btn-danger-ghost";
+      deleteBtn.textContent = "Eliminar";
+      deleteBtn.addEventListener("click", async () => {
+        if (!window.confirm(`¿Eliminar "${entry.title}" de tu bóveda local?`)) return;
+        try {
+          await backend.vault.deleteEntry(entry.id);
+          state.revealedIds.delete(entry.id);
+          state.expandedIds.delete(entry.id);
+          renderEntries();
+          showToast("Registro eliminado");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+
+      actions.append(editBtn, deleteBtn);
+      body.append(actions);
+      card.append(body);
+    }
+
     fragment.append(card);
   }
 
@@ -757,8 +809,15 @@ function bindEvents() {
     });
   });
 
-  // Huella en pantalla de inicio
+  // Huella en pantalla de inicio y respaldo con clave maestra
   ui.biometricUnlockBtn.addEventListener("click", unlockWithBiometric);
+  ui.showMasterFallbackBtn.addEventListener("click", () => {
+    state.showingMasterFallback = !state.showingMasterFallback;
+    refreshBiometricStatus();
+    if (state.showingMasterFallback) {
+      ui.masterPassword.focus();
+    }
+  });
 
   // Login / crear bóveda
   ui.authForm.addEventListener("submit", async (e) => {
