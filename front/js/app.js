@@ -45,6 +45,7 @@ const ui = {
   authError: document.getElementById("authError"),
   authSubmitBtn: document.getElementById("authSubmitBtn"),
   authImportWrap: document.getElementById("authImportWrap"),
+  authGoogleRestoreBtn: document.getElementById("authGoogleRestoreBtn"),
   authImportBtn: document.getElementById("authImportBtn"),
   authVersionLabel: document.getElementById("authVersionLabel"),
 
@@ -102,6 +103,21 @@ const ui = {
 
   settingsModal: document.getElementById("settingsModal"),
   closeSettingsBtn: document.getElementById("closeSettingsBtn"),
+  cloudBadge: document.getElementById("cloudBadge"),
+  cloudStatusText: document.getElementById("cloudStatusText"),
+  cloudDisconnectedBox: document.getElementById("cloudDisconnectedBox"),
+  webClientIdWrap: document.getElementById("webClientIdWrap"),
+  webClientIdInput: document.getElementById("webClientIdInput"),
+  saveWebClientIdBtn: document.getElementById("saveWebClientIdBtn"),
+  googleSignInBtn: document.getElementById("googleSignInBtn"),
+  cloudConnectedBox: document.getElementById("cloudConnectedBox"),
+  cloudAccountName: document.getElementById("cloudAccountName"),
+  cloudAccountEmail: document.getElementById("cloudAccountEmail"),
+  cloudLastSync: document.getElementById("cloudLastSync"),
+  cloudSyncBtn: document.getElementById("cloudSyncBtn"),
+  googleSignOutBtn: document.getElementById("googleSignOutBtn"),
+  refreshDevicesBtn: document.getElementById("refreshDevicesBtn"),
+  linkedDevicesList: document.getElementById("linkedDevicesList"),
   bioBadge: document.getElementById("bioBadge"),
   bioStatusText: document.getElementById("bioStatusText"),
   bioToggleBtn: document.getElementById("bioToggleBtn"),
@@ -309,6 +325,146 @@ async function applyPendingOta() {
 }
 
 /* =================================================== */
+/* GOOGLE DRIVE PRIVADO Y DISPOSITIVOS VINCULADOS      */
+/* =================================================== */
+function formatShortDate(iso) {
+  if (!iso) return "Sin sincronizar aún";
+  try {
+    return new Date(iso).toLocaleString("es", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function renderLinkedDevices(devices, currentDeviceId) {
+  ui.linkedDevicesList.textContent = "";
+  if (!devices || devices.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "settings-desc";
+    empty.textContent = "Aún no hay dispositivos registrados. Pulsa Sincronizar ahora.";
+    ui.linkedDevicesList.append(empty);
+    return;
+  }
+
+  for (const dev of devices) {
+    const isCurrent = dev.id === currentDeviceId;
+    const item = document.createElement("div");
+    item.className = "device-item";
+
+    const info = document.createElement("div");
+    info.className = "device-info";
+
+    const nameRow = document.createElement("div");
+    nameRow.className = "device-name-row";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "device-name";
+    nameEl.textContent = dev.name || "Dispositivo";
+    nameRow.append(nameEl);
+
+    if (isCurrent) {
+      const tag = document.createElement("span");
+      tag.className = "badge badge-current";
+      tag.textContent = "Este dispositivo";
+      nameRow.append(tag);
+    }
+
+    const meta = document.createElement("span");
+    meta.className = "device-meta";
+    meta.textContent = `${dev.os || dev.platform || ""} · v${dev.appVersion || "?"} · Última actividad: ${formatShortDate(dev.lastSeenAt)}`;
+
+    info.append(nameRow, meta);
+
+    const unlinkBtn = document.createElement("button");
+    unlinkBtn.type = "button";
+    unlinkBtn.className = "btn btn-ghost btn-danger-ghost btn-xs";
+    unlinkBtn.textContent = "Desvincular";
+    unlinkBtn.addEventListener("click", async () => {
+      const msg = isCurrent
+        ? "¿Desvincular este dispositivo de tu cuenta Google? Tus datos locales seguirán intactos."
+        : `¿Desvincular "${dev.name}" de tu cuenta Google Drive privada?`;
+      if (!window.confirm(msg)) return;
+      try {
+        await backend.cloud.unlinkDevice(dev.id);
+        renderCloudStatus();
+        showToast(isCurrent ? "Dispositivo desvinculado" : `"${dev.name}" desvinculado`);
+      } catch (err) {
+        showToast(err?.message || "No se pudo desvincular el dispositivo");
+      }
+    });
+
+    item.append(info, unlinkBtn);
+    ui.linkedDevicesList.append(item);
+  }
+}
+
+function renderCloudStatus() {
+  const status = backend.cloud.getStatus();
+  ui.webClientIdWrap.classList.toggle("hidden", status.isNative);
+  if (!status.isNative) {
+    ui.webClientIdInput.value = status.webClientId || "";
+  }
+
+  if (status.signedIn) {
+    ui.cloudBadge.textContent = "Conectado";
+    ui.cloudBadge.className = "badge badge-current";
+    ui.cloudDisconnectedBox.classList.add("hidden");
+    ui.cloudConnectedBox.classList.remove("hidden");
+    ui.cloudAccountName.textContent = status.name || "Cuenta Google";
+    ui.cloudAccountEmail.textContent = status.email || "";
+    ui.cloudLastSync.textContent = `Última sincronización: ${formatShortDate(status.lastSyncAt)}`;
+    renderLinkedDevices(status.devices, status.currentDeviceId);
+  } else {
+    ui.cloudBadge.textContent = "Desconectado";
+    ui.cloudBadge.className = "badge";
+    ui.cloudDisconnectedBox.classList.remove("hidden");
+    ui.cloudConnectedBox.classList.add("hidden");
+  }
+}
+
+async function syncCloudVault({ silent = false } = {}) {
+  const status = backend.cloud.getStatus();
+  if (!status.signedIn) return null;
+
+  try {
+    const res = await backend.cloud.syncVault();
+    renderCloudStatus();
+
+    if (res.action === "pulled") {
+      state.vaultExists = true;
+      if (backend.vault.isUnlocked()) {
+        try {
+          await backend.vault.reloadFromLocalDb();
+          renderEntries();
+          if (!silent) showToast("Bóveda actualizada desde Google Drive");
+        } catch {
+          lockVault("Se descargó una bóveda desde Drive. Ingresa tu clave maestra.");
+        }
+      } else {
+        updateAuthScreenMode();
+        if (!silent) showToast("Bóveda descargada desde Google Drive. Ingresa tu clave maestra.");
+      }
+    } else if (res.action === "pushed") {
+      if (!silent) showToast("Bóveda cifrada guardada en Google Drive privado");
+    } else if (!silent) {
+      showToast("Todo sincronizado con Google Drive");
+    }
+    return res;
+  } catch (err) {
+    renderCloudStatus();
+    if (!silent) {
+      showToast(err?.message || "No se pudo sincronizar con Google Drive");
+    }
+    return null;
+  }
+}
+
+/* =================================================== */
 /* PANTALLAS AUTH / BÓVEDA                             */
 /* =================================================== */
 function updateAuthScreenMode() {
@@ -339,6 +495,7 @@ function showVaultScreen() {
   renderEntries();
   resetInactivityTimer();
   silentCheckOta();
+  syncCloudVault({ silent: true });
 }
 
 function lockVault(reason = "Bóveda bloqueada") {
@@ -660,6 +817,7 @@ function renderEntries() {
           state.expandedIds.delete(entry.id);
           renderEntries();
           showToast("Registro eliminado");
+          backend.cloud.pushLocalVaultIfSignedIn();
         } catch (err) {
           showToast(err.message);
         }
@@ -773,9 +931,17 @@ function closeEntryModal() {
 /* =================================================== */
 async function openSettingsModal() {
   await Promise.all([refreshBiometricStatus(), refreshOtaInfo()]);
+  renderCloudStatus();
   ui.otaResultBox.classList.add("hidden");
   ui.applyOtaBtn.classList.add("hidden");
   ui.settingsModal.classList.remove("hidden");
+
+  if (backend.cloud.getStatus().signedIn) {
+    backend.cloud
+      .refreshDevices()
+      .then(() => renderCloudStatus())
+      .catch(() => {});
+  }
 }
 
 function closeSettingsModal() {
@@ -863,6 +1029,22 @@ function bindEvents() {
       showError(ui.authError, err.message || "Error al acceder a la bóveda.");
     } finally {
       ui.authSubmitBtn.disabled = false;
+    }
+  });
+
+  ui.authGoogleRestoreBtn.addEventListener("click", async () => {
+    ui.authGoogleRestoreBtn.disabled = true;
+    hideError(ui.authError);
+    try {
+      await backend.cloud.signIn();
+      const res = await syncCloudVault({ silent: false });
+      if (res && res.action !== "pulled" && !state.vaultExists) {
+        showToast("Conectado a Google Drive (aún no hay bóveda guardada en la nube; créala abajo).");
+      }
+    } catch (err) {
+      showError(ui.authError, err?.message || "No se pudo conectar con Google Drive.");
+    } finally {
+      ui.authGoogleRestoreBtn.disabled = false;
     }
   });
 
@@ -966,6 +1148,7 @@ function bindEvents() {
       }
       closeEntryModal();
       renderEntries();
+      backend.cloud.pushLocalVaultIfSignedIn();
     } catch (err) {
       showError(ui.entryError, err.message);
     }
@@ -975,6 +1158,49 @@ function bindEvents() {
   ui.closeSettingsBtn.addEventListener("click", closeSettingsModal);
   ui.settingsModal.addEventListener("click", (e) => {
     if (e.target === ui.settingsModal) closeSettingsModal();
+  });
+
+  ui.saveWebClientIdBtn.addEventListener("click", () => {
+    backend.cloud.setWebClientId(ui.webClientIdInput.value);
+    showToast("Web Client ID guardado");
+  });
+
+  ui.googleSignInBtn.addEventListener("click", async () => {
+    ui.googleSignInBtn.disabled = true;
+    try {
+      await backend.cloud.signIn();
+      renderCloudStatus();
+      await syncCloudVault({ silent: false });
+    } catch (err) {
+      showToast(err?.message || "No se pudo iniciar sesión con Google");
+    } finally {
+      ui.googleSignInBtn.disabled = false;
+    }
+  });
+
+  ui.cloudSyncBtn.addEventListener("click", async () => {
+    ui.cloudSyncBtn.disabled = true;
+    try {
+      await syncCloudVault({ silent: false });
+    } finally {
+      ui.cloudSyncBtn.disabled = false;
+    }
+  });
+
+  ui.googleSignOutBtn.addEventListener("click", async () => {
+    await backend.cloud.signOut();
+    renderCloudStatus();
+    showToast("Sesión de Google cerrada (tus datos locales siguen aquí)");
+  });
+
+  ui.refreshDevicesBtn.addEventListener("click", async () => {
+    try {
+      await backend.cloud.refreshDevices();
+      renderCloudStatus();
+      showToast("Lista de dispositivos actualizada");
+    } catch (err) {
+      showToast(err?.message || "No se pudo actualizar la lista");
+    }
   });
 
   ui.bioToggleBtn.addEventListener("click", async () => {
@@ -1084,7 +1310,12 @@ async function init() {
     state.vaultExists = false;
   }
 
-  await Promise.all([refreshOtaInfo(), refreshBiometricStatus()]);
+  await Promise.all([
+    refreshOtaInfo(),
+    refreshBiometricStatus(),
+    backend.cloud.tryRestoreSession(),
+  ]);
+  renderCloudStatus();
   updateAuthScreenMode();
   bindEvents();
 

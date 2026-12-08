@@ -290,6 +290,12 @@ export const vaultService = {
     }
   },
 
+  async reloadFromLocalDb() {
+    if (!session.masterPassword) return false;
+    await this.unlockVault(session.masterPassword);
+    return true;
+  },
+
   listEntries({ query = "", type = "all" } = {}) {
     assertUnlocked();
     const q = query.trim().toLowerCase();

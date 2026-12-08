@@ -1,7 +1,7 @@
 {
-  "version": "1.2.2",
-  "notes": "Aviso al inicio cuando existe una nueva version con boton Actualizar",
-  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.2.2.zip",
-  "sha256": "3f953fcd35c91656d43a72527fa6fe579455b827e5652ed6ddc83dcb4de08161",
-  "publishedAt": "2026-12-08T02:27:57.569Z"
+  "version": "1.3.0",
+  "notes": "Google Drive privado cifrado y gestion de dispositivos vinculados",
+  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.3.0.zip",
+  "sha256": "e86eabfe877a9aa3a6aa0878c962e5cb0ddd4280b133bd339af4e620ebc5b1f2",
+  "publishedAt": "2026-12-08T02:39:04.476Z"
 }

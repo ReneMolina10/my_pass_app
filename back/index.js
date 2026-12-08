@@ -5,6 +5,7 @@
 import { vaultService } from "./services/vaultService.js";
 import { biometricService } from "./services/biometricService.js";
 import { updaterService, APP_VERSION } from "./services/updaterService.js";
+import { googleDriveService } from "./services/googleDriveService.js";
 import { isCryptoAvailable } from "./crypto/cryptoService.js";
 
 export const backend = {
@@ -12,5 +13,6 @@ export const backend = {
   vault: vaultService,
   biometric: biometricService,
   updater: updaterService,
+  cloud: googleDriveService,
   isCryptoAvailable,
 };
