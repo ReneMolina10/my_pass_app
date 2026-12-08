@@ -1,7 +1,7 @@
 {
-  "version": "1.3.0",
-  "notes": "Google Drive privado cifrado y gestion de dispositivos vinculados",
-  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.3.0.zip",
-  "sha256": "e86eabfe877a9aa3a6aa0878c962e5cb0ddd4280b133bd339af4e620ebc5b1f2",
-  "publishedAt": "2026-12-08T02:39:04.476Z"
+  "version": "1.3.1",
+  "notes": "Sincronizacion automatica continua con Google Drive y cola offline",
+  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.3.1.zip",
+  "sha256": "b1bec2104384d8899e208ca7e256907c19699b397bde70ce36e84760c0ffd93b",
+  "publishedAt": "2026-12-08T03:02:31.735Z"
 }

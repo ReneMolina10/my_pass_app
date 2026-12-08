@@ -147,6 +147,8 @@ const state = {
   otaInfo: { supported: false, activeVersion: backend.APP_VERSION, isUsingOta: false, updateUrl: "" },
   pendingOta: null,
   lastOtaCheckAt: 0,
+  lastCloudSyncTriggerAt: 0,
+  cloudSyncInterval: null,
   toastTimer: null,
   inactivityTimer: null,
   autoBioAttempted: false,
@@ -427,11 +429,35 @@ function renderCloudStatus() {
   }
 }
 
-async function syncCloudVault({ silent = false } = {}) {
+function updateVaultHeaderMeta(totalCount = null) {
+  const count = totalCount !== null ? totalCount : (backend.vault.isUnlocked() ? backend.vault.listEntries().length : 0);
+  const countLabel = count === 1 ? "1 registro" : `${count} registros`;
+  const cloud = backend.cloud.getStatus();
+
+  let cloudLabel = `v${state.otaInfo.activeVersion}`;
+  if (cloud.signedIn) {
+    if (cloud.syncing) cloudLabel = "Sincronizando Drive...";
+    else if (cloud.pendingPush) cloudLabel = "Pendiente de red";
+    else cloudLabel = "Drive sincronizado";
+  }
+
+  ui.vaultCount.textContent = `${countLabel} · ${cloudLabel}`;
+}
+
+async function syncCloudVault({ silent = false, force = false } = {}) {
   const status = backend.cloud.getStatus();
   if (!status.signedIn) return null;
 
+  const now = Date.now();
+  if (!force && silent && now - state.lastCloudSyncTriggerAt < 12000 && !status.pendingPush) {
+    return null;
+  }
+  state.lastCloudSyncTriggerAt = now;
+
   try {
+    if (backend.vault.isUnlocked()) {
+      ui.vaultCount.textContent = `${backend.vault.listEntries().length} registros · Sincronizando Drive...`;
+    }
     const res = await backend.cloud.syncVault();
     renderCloudStatus();
 
@@ -441,7 +467,7 @@ async function syncCloudVault({ silent = false } = {}) {
         try {
           await backend.vault.reloadFromLocalDb();
           renderEntries();
-          if (!silent) showToast("Bóveda actualizada desde Google Drive");
+          showToast("Actualizado desde Google Drive");
         } catch {
           lockVault("Se descargó una bóveda desde Drive. Ingresa tu clave maestra.");
         }
@@ -450,18 +476,28 @@ async function syncCloudVault({ silent = false } = {}) {
         if (!silent) showToast("Bóveda descargada desde Google Drive. Ingresa tu clave maestra.");
       }
     } else if (res.action === "pushed") {
+      if (backend.vault.isUnlocked()) updateVaultHeaderMeta();
       if (!silent) showToast("Bóveda cifrada guardada en Google Drive privado");
-    } else if (!silent) {
-      showToast("Todo sincronizado con Google Drive");
+    } else {
+      if (backend.vault.isUnlocked()) updateVaultHeaderMeta();
+      if (!silent) showToast("Todo sincronizado con Google Drive");
     }
     return res;
   } catch (err) {
     renderCloudStatus();
+    if (backend.vault.isUnlocked()) updateVaultHeaderMeta();
     if (!silent) {
       showToast(err?.message || "No se pudo sincronizar con Google Drive");
     }
     return null;
   }
+}
+
+async function autoPushCloudAfterMutation() {
+  if (backend.vault.isUnlocked()) updateVaultHeaderMeta();
+  await backend.cloud.pushLocalVaultIfSignedIn();
+  renderCloudStatus();
+  if (backend.vault.isUnlocked()) updateVaultHeaderMeta();
 }
 
 /* =================================================== */
@@ -562,10 +598,7 @@ function renderEntries() {
   });
 
   const totalCount = backend.vault.listEntries().length;
-  ui.vaultCount.textContent =
-    totalCount === 1
-      ? `1 registro · v${state.otaInfo.activeVersion}`
-      : `${totalCount} registros · v${state.otaInfo.activeVersion}`;
+  updateVaultHeaderMeta(totalCount);
 
   ui.entriesContainer.textContent = "";
 
@@ -817,7 +850,7 @@ function renderEntries() {
           state.expandedIds.delete(entry.id);
           renderEntries();
           showToast("Registro eliminado");
-          backend.cloud.pushLocalVaultIfSignedIn();
+          autoPushCloudAfterMutation();
         } catch (err) {
           showToast(err.message);
         }
@@ -1148,7 +1181,7 @@ function bindEvents() {
       }
       closeEntryModal();
       renderEntries();
-      backend.cloud.pushLocalVaultIfSignedIn();
+      autoPushCloudAfterMutation();
     } catch (err) {
       showError(ui.entryError, err.message);
     }
@@ -1181,7 +1214,7 @@ function bindEvents() {
   ui.cloudSyncBtn.addEventListener("click", async () => {
     ui.cloudSyncBtn.disabled = true;
     try {
-      await syncCloudVault({ silent: false });
+      await syncCloudVault({ silent: false, force: true });
     } finally {
       ui.cloudSyncBtn.disabled = false;
     }
@@ -1295,8 +1328,21 @@ function bindEvents() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       silentCheckOta();
+      syncCloudVault({ silent: true });
     }
   });
+
+  window.addEventListener("online", () => {
+    syncCloudVault({ silent: true, force: true });
+  });
+
+  // Sincronización automática periódica cada 45s mientras la app está abierta
+  clearInterval(state.cloudSyncInterval);
+  state.cloudSyncInterval = setInterval(() => {
+    if (document.visibilityState === "visible" && navigator.onLine) {
+      syncCloudVault({ silent: true });
+    }
+  }, 45000);
 }
 
 async function init() {
@@ -1319,8 +1365,9 @@ async function init() {
   updateAuthScreenMode();
   bindEvents();
 
-  // Comprobar si existe una nueva versión disponible desde el inicio
+  // Comprobar actualizaciones OTA y sincronizar Drive automáticamente al abrir
   silentCheckOta(true);
+  syncCloudVault({ silent: true, force: true });
 
   // Si ya hay bóveda y huella activa, ofrecer el diálogo biométrico al abrir
   if (state.vaultExists && state.bioStatus.available && state.bioStatus.enabled && !state.autoBioAttempted) {

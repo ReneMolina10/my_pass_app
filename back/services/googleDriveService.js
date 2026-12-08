@@ -15,6 +15,7 @@ const VAULT_FILE_NAME = "mis-contrasenas-vault.json";
 const DEVICES_FILE_NAME = "mis-contrasenas-devices.json";
 const DEVICE_ID_KEY = "mis_contrasenas_device_id";
 const LAST_SYNC_KEY = "mis_contrasenas_last_cloud_sync";
+const PENDING_PUSH_KEY = "mis_contrasenas_pending_cloud_push";
 const DRIVE_WEB_SCOPES =
   "https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile";
 
@@ -26,9 +27,12 @@ const authState = {
   accessToken: "",
   devices: [],
   lastSyncAt: readStorage(LAST_SYNC_KEY, ""),
+  pendingPush: readStorage(PENDING_PUSH_KEY, "") === "1",
+  syncing: false,
 };
 
 let gisLoadPromise = null;
+let syncInFlightPromise = null;
 
 function readStorage(key, fallback = "") {
   try {
@@ -264,8 +268,15 @@ function getStatusSnapshot() {
     currentDeviceId: getOrCreateDeviceId(),
     devices: authState.devices.map((d) => ({ ...d })),
     lastSyncAt: authState.lastSyncAt,
+    pendingPush: authState.pendingPush,
+    syncing: authState.syncing,
     webClientId: getWebClientId(),
   };
+}
+
+function setPendingPush(flag) {
+  authState.pendingPush = Boolean(flag);
+  writeStorage(PENDING_PUSH_KEY, flag ? "1" : "");
 }
 
 async function registerOrVerifyCurrentDevice() {
@@ -401,113 +412,108 @@ export const googleDriveService = {
 
   /**
    * Sincroniza la bóveda cifrada local (IndexedDB) con Google Drive privado (appDataFolder)
-   * y actualiza el registro de dispositivos vinculados.
+   * y actualiza el registro de dispositivos vinculados. Evita llamadas concurrentes.
    */
   async syncVault() {
     if (!authState.signedIn) {
       throw new Error("Inicia sesión con Google para sincronizar.");
     }
-
-    await registerOrVerifyCurrentDevice();
-
-    const localRecord = await getVaultRecord();
-    const cloudDoc = await readAppDataJson(VAULT_FILE_NAME);
-    const cloudVault = cloudDoc?.content?.encryptedVault || null;
-
-    const now = new Date().toISOString();
-    let action = "up_to_date";
-
-    if (cloudVault && !localRecord) {
-      // Dispositivo nuevo: descargar bóveda cifrada desde Drive
-      await saveVaultRecord({
-        version: cloudVault.version || 2,
-        salt: cloudVault.salt,
-        verifier: cloudVault.verifier,
-        payload: cloudVault.payload,
-        createdAt: cloudVault.createdAt || now,
-        updatedAt: cloudVault.updatedAt || now,
-      });
-      action = "pulled";
-    } else if (localRecord && !cloudVault) {
-      // Primera subida a Drive
-      await writeAppDataJson(
-        VAULT_FILE_NAME,
-        {
-          app: "Mis Contraseñas",
-          formatVersion: 2,
-          updatedAt: localRecord.updatedAt || now,
-          updatedByDeviceId: getOrCreateDeviceId(),
-          encryptedVault: localRecord,
-        },
-        cloudDoc?.fileId || null
-      );
-      action = "pushed";
-    } else if (localRecord && cloudVault) {
-      const localTs = new Date(localRecord.updatedAt || 0).getTime();
-      const cloudTs = new Date(cloudVault.updatedAt || 0).getTime();
-
-      if (cloudTs > localTs) {
-        await saveVaultRecord({
-          version: cloudVault.version || 2,
-          salt: cloudVault.salt,
-          verifier: cloudVault.verifier,
-          payload: cloudVault.payload,
-          createdAt: cloudVault.createdAt || now,
-          updatedAt: cloudVault.updatedAt || now,
-        });
-        action = "pulled";
-      } else if (localTs > cloudTs) {
-        await writeAppDataJson(
-          VAULT_FILE_NAME,
-          {
-            app: "Mis Contraseñas",
-            formatVersion: 2,
-            updatedAt: localRecord.updatedAt || now,
-            updatedByDeviceId: getOrCreateDeviceId(),
-            encryptedVault: localRecord,
-          },
-          cloudDoc?.fileId || null
-        );
-        action = "pushed";
-      }
+    if (syncInFlightPromise) {
+      return syncInFlightPromise;
     }
 
-    authState.lastSyncAt = now;
-    writeStorage(LAST_SYNC_KEY, now);
-    return {
-      action,
-      lastSyncAt: now,
-      devices: authState.devices,
-    };
+    syncInFlightPromise = (async () => {
+      authState.syncing = true;
+      try {
+        await registerOrVerifyCurrentDevice();
+
+        const localRecord = await getVaultRecord();
+        const cloudDoc = await readAppDataJson(VAULT_FILE_NAME);
+        const cloudVault = cloudDoc?.content?.encryptedVault || null;
+
+        const now = new Date().toISOString();
+        let action = "up_to_date";
+
+        if (cloudVault && !localRecord) {
+          await saveVaultRecord({
+            version: cloudVault.version || 2,
+            salt: cloudVault.salt,
+            verifier: cloudVault.verifier,
+            payload: cloudVault.payload,
+            createdAt: cloudVault.createdAt || now,
+            updatedAt: cloudVault.updatedAt || now,
+          });
+          setPendingPush(false);
+          action = "pulled";
+        } else if (localRecord && !cloudVault) {
+          await writeAppDataJson(
+            VAULT_FILE_NAME,
+            {
+              app: "Mis Contraseñas",
+              formatVersion: 2,
+              updatedAt: localRecord.updatedAt || now,
+              updatedByDeviceId: getOrCreateDeviceId(),
+              encryptedVault: localRecord,
+            },
+            cloudDoc?.fileId || null
+          );
+          setPendingPush(false);
+          action = "pushed";
+        } else if (localRecord && cloudVault) {
+          const localTs = new Date(localRecord.updatedAt || 0).getTime();
+          const cloudTs = new Date(cloudVault.updatedAt || 0).getTime();
+
+          if (cloudTs > localTs && !authState.pendingPush) {
+            await saveVaultRecord({
+              version: cloudVault.version || 2,
+              salt: cloudVault.salt,
+              verifier: cloudVault.verifier,
+              payload: cloudVault.payload,
+              createdAt: cloudVault.createdAt || now,
+              updatedAt: cloudVault.updatedAt || now,
+            });
+            action = "pulled";
+          } else if (localTs > cloudTs || authState.pendingPush) {
+            await writeAppDataJson(
+              VAULT_FILE_NAME,
+              {
+                app: "Mis Contraseñas",
+                formatVersion: 2,
+                updatedAt: localRecord.updatedAt || now,
+                updatedByDeviceId: getOrCreateDeviceId(),
+                encryptedVault: localRecord,
+              },
+              cloudDoc?.fileId || null
+            );
+            setPendingPush(false);
+            action = "pushed";
+          }
+        }
+
+        authState.lastSyncAt = now;
+        writeStorage(LAST_SYNC_KEY, now);
+        return {
+          action,
+          lastSyncAt: now,
+          devices: authState.devices,
+        };
+      } finally {
+        authState.syncing = false;
+        syncInFlightPromise = null;
+      }
+    })();
+
+    return syncInFlightPromise;
   },
 
   async pushLocalVaultIfSignedIn() {
+    // Marcar cambio pendiente incluso si estamos offline para subirlo al reconectar
+    setPendingPush(true);
     if (!authState.signedIn) return null;
     try {
-      const localRecord = await getVaultRecord();
-      if (!localRecord) return null;
-
-      await registerOrVerifyCurrentDevice();
-      const cloudDoc = await readAppDataJson(VAULT_FILE_NAME);
-      const now = new Date().toISOString();
-
-      await writeAppDataJson(
-        VAULT_FILE_NAME,
-        {
-          app: "Mis Contraseñas",
-          formatVersion: 2,
-          updatedAt: localRecord.updatedAt || now,
-          updatedByDeviceId: getOrCreateDeviceId(),
-          encryptedVault: localRecord,
-        },
-        cloudDoc?.fileId || null
-      );
-
-      authState.lastSyncAt = now;
-      writeStorage(LAST_SYNC_KEY, now);
-      return { pushed: true, lastSyncAt: now };
+      return await this.syncVault();
     } catch {
-      // Si no hay internet, los datos ya quedaron seguros localmente en IndexedDB
+      // Sin internet: queda pendiente y se subirá automáticamente al reconectar
       return null;
     }
   },

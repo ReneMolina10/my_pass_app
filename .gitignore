@@ -1,6 +1,7 @@
 node_modules/
 www/
 MisContrasenas.apk
+client_secret_*.json
 android/.gradle/
 android/build/
 android/app/build/
