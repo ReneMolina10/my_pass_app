@@ -112,7 +112,8 @@ public class OtaUpdaterPlugin extends Plugin {
 
         executor.execute(() -> {
             try {
-                String jsonText = downloadText(manifestUrl);
+                String bustUrl = manifestUrl + (manifestUrl.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
+                String jsonText = downloadText(bustUrl);
                 JSONObject manifest = new JSONObject(jsonText);
 
                 String remoteVersion = manifest.optString("version", "").trim();
@@ -135,6 +136,7 @@ public class OtaUpdaterPlugin extends Plugin {
                 JSObject ret = new JSObject();
                 ret.put("hasUpdate", hasUpdate);
                 ret.put("currentVersion", activeVersion);
+                ret.put("version", remoteVersion);
                 ret.put("remoteVersion", remoteVersion);
                 ret.put("notes", notes);
                 ret.put("bundleUrl", bundleUrl);
@@ -148,9 +150,12 @@ public class OtaUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void downloadAndApply(PluginCall call) {
-        String version = call.getString("version", "").trim();
-        String bundleUrl = call.getString("bundleUrl", "").trim();
-        String expectedSha256 = call.getString("sha256", "").trim().toLowerCase();
+        String rawVersion = call.getString("version", "").trim();
+        final String version = !rawVersion.isEmpty()
+            ? rawVersion
+            : call.getString("remoteVersion", "").trim();
+        final String bundleUrl = call.getString("bundleUrl", "").trim();
+        final String expectedSha256 = call.getString("sha256", "").trim().toLowerCase();
 
         if (version.isEmpty() || bundleUrl.isEmpty()) {
             call.reject("Faltan datos de la actualización (version o bundleUrl).");
@@ -208,7 +213,10 @@ public class OtaUpdaterPlugin extends Plugin {
                 ret.put("version", version);
                 call.resolve(ret);
 
-                getActivity().runOnUiThread(() -> getBridge().setServerBasePath(targetDir.getAbsolutePath()));
+                getActivity().runOnUiThread(() -> {
+                    getBridge().getWebView().clearCache(true);
+                    getBridge().setServerBasePath(targetDir.getAbsolutePath());
+                });
             } catch (Exception ex) {
                 call.reject("Error al aplicar la actualización: " + ex.getMessage());
             } finally {
@@ -235,7 +243,10 @@ public class OtaUpdaterPlugin extends Plugin {
         ret.put("version", getInstalledApkVersion());
         call.resolve(ret);
 
-        getActivity().runOnUiThread(() -> getBridge().setServerAssetPath("public"));
+        getActivity().runOnUiThread(() -> {
+            getBridge().getWebView().clearCache(true);
+            getBridge().setServerAssetPath("public");
+        });
     }
 
     private String getInstalledApkVersion() {

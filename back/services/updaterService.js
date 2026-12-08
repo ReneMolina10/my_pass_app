@@ -55,11 +55,14 @@ export const updaterService = {
     return plugin.checkUpdate({ url: (url || "").trim() });
   },
 
-  async downloadAndApply({ version, bundleUrl, sha256 = "" }) {
+  async downloadAndApply(updateData = {}) {
     const plugin = getPlugin();
     if (!plugin) {
       throw new Error("Las actualizaciones OTA funcionan dentro de la app Android.");
     }
+    const version = updateData.version || updateData.remoteVersion || "";
+    const bundleUrl = updateData.bundleUrl || "";
+    const sha256 = updateData.sha256 || "";
     return plugin.downloadAndApply({ version, bundleUrl, sha256 });
   },
 
