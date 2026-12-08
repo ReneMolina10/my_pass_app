@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="description" content="Bóveda Android local y cifrada para contraseñas, bases de datos, servidores y APIs." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Mis Contraseñas</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Aviso si se abre fuera de localhost/HTTPS/Android -->
+    <div id="cryptoWarning" class="banner-warning hidden" role="alert">
+      <strong>Contexto no seguro:</strong> Ejecuta <code>npm start</code> o usa la app Android para activar el cifrado local AES-256.
+    </div>
+
+    <!-- ================================================= -->
+    <!-- PANTALLA 1: INICIO / HUELLA O CLAVE MAESTRA       -->
+    <!-- ================================================= -->
+    <main id="authScreen" class="screen auth-screen">
+      <header class="brand-header">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="11" width="16" height="10" rx="3"></rect>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+            <circle cx="12" cy="16" r="1.3" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <h1>Mis Contraseñas</h1>
+        <p class="subtitle">Contraseñas, bases de datos y servidores · 100% local</p>
+      </header>
+
+      <!-- Botón rápido de huella dactilar (solo si está activada en Android) -->
+      <button type="button" id="biometricUnlockBtn" class="btn biometric-hero-btn hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 11a2 2 0 0 1 2 2c0 2.5-.8 4.8-2 6.5"></path>
+          <path d="M8.5 13a3.5 3.5 0 0 1 7 0c0 3.2-1 6-2.5 8"></path>
+          <path d="M6 12a6 6 0 0 1 12 0c0 3.6-.8 6.5-2 8.5"></path>
+          <path d="M4 10.5a8.5 8.5 0 0 1 16 0"></path>
+          <path d="M9.8 18.5c.7-1.5 1.2-3.4 1.2-5.5"></path>
+        </svg>
+        <span>Desbloquear con huella dactilar</span>
+      </button>
+
+      <section class="card auth-card" aria-labelledby="authCardTitle">
+        <h2 id="authCardTitle">Configura tu clave maestra</h2>
+        <p id="authCardDesc" class="card-desc">
+          Crea una clave maestra para cifrar tu bóveda local. Después podrás activar el acceso con huella dactilar.
+        </p>
+
+        <form id="authForm" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="masterPassword">Clave maestra</label>
+            <div class="input-group">
+              <input
+                type="password"
+                id="masterPassword"
+                placeholder="Mínimo 6 caracteres"
+                autocomplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                class="icon-btn toggle-visibility"
+                data-target="masterPassword"
+                aria-label="Mostrar u ocultar clave maestra"
+              >
+                Ver
+              </button>
+            </div>
+          </div>
+
+          <div class="field" id="confirmField">
+            <label for="confirmPassword">Confirmar clave maestra</label>
+            <div class="input-group">
+              <input
+                type="password"
+                id="confirmPassword"
+                placeholder="Repite tu clave maestra"
+                autocomplete="new-password"
+              />
+              <button
+                type="button"
+                class="icon-btn toggle-visibility"
+                data-target="confirmPassword"
+                aria-label="Mostrar u ocultar confirmación"
+              >
+                Ver
+              </button>
+            </div>
+          </div>
+
+          <p id="authError" class="error-msg hidden" role="alert"></p>
+
+          <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">
+            Crear mi bóveda local
+          </button>
+        </form>
+
+        <div id="authImportWrap" class="auth-extra">
+          <button type="button" id="authImportBtn" class="link-btn">
+            ¿Ya tienes un respaldo cifrado (.json)? Importar aquí
+          </button>
+        </div>
+      </section>
+
+      <footer class="security-note">
+        <span class="dot"></span>
+        <span id="authVersionLabel">v1.1.0 · Cifrado local AES-256-GCM</span>
+      </footer>
+    </main>
+
+    <!-- ================================================= -->
+    <!-- PANTALLA 2: BÓVEDA PRINCIPAL                      -->
+    <!-- ================================================= -->
+    <section id="vaultScreen" class="screen vault-screen hidden" aria-label="Bóveda local">
+      <header class="topbar">
+        <div>
+          <h1 class="topbar-title">Mis Contraseñas</h1>
+          <span class="topbar-meta" id="vaultCount">0 registros locales</span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="settingsBtn" class="btn btn-ghost" title="Huella, actualizaciones y respaldos">
+            Ajustes
+          </button>
+          <button type="button" id="lockBtn" class="btn btn-ghost btn-danger-ghost" title="Bloquear bóveda">
+            Bloquear
+          </button>
+        </div>
+      </header>
+
+      <!-- Banner discreto si hay una actualización OTA lista -->
+      <div id="otaBanner" class="ota-banner hidden">
+        <span id="otaBannerText">Nueva actualización disponible</span>
+        <button type="button" id="otaBannerBtn" class="btn btn-primary btn-xs">Actualizar</button>
+      </div>
+
+      <div class="search-wrap">
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="Buscar sitio, host, IP, base de datos, usuario..."
+          aria-label="Buscar registros"
+        />
+      </div>
+
+      <div id="typeFilterBar" class="category-bar" role="tablist" aria-label="Filtrar por tipo">
+        <button type="button" class="chip active" data-type="all">Todos</button>
+        <button type="button" class="chip" data-type="password">Contraseñas</button>
+        <button type="button" class="chip" data-type="database">Bases de datos</button>
+        <button type="button" class="chip" data-type="server">Servidores</button>
+        <button type="button" class="chip" data-type="secret">APIs / Claves</button>
+      </div>
+
+      <div id="entriesContainer" class="entries-list"></div>
+
+      <div id="emptyState" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">🔐</div>
+        <h2>Tu bóveda está vacía</h2>
+        <p>Pulsa el botón <strong>+</strong> para guardar contraseñas, bases de datos, accesos SSH/servidores o API keys.</p>
+      </div>
+
+      <button type="button" id="addBtn" class="fab" aria-label="Agregar nuevo registro" title="Agregar registro">
+        +
+      </button>
+    </section>
+
+    <!-- ================================================= -->
+    <!-- MODAL BOTTOM-SHEET: AGREGAR / EDITAR REGISTRO     -->
+    <!-- ================================================= -->
+    <div id="entryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="modal-header">
+          <h2 id="modalTitle">Nuevo registro</h2>
+          <button type="button" id="closeModalBtn" class="icon-btn" aria-label="Cerrar">✕</button>
+        </div>
+
+        <form id="entryForm" autocomplete="off" novalidate>
+          <input type="hidden" id="entryId" />
+          <input type="hidden" id="entryType" value="password" />
+
+          <!-- Selector de tipo de registro -->
+          <div class="field">
+            <label>Tipo de registro</label>
+            <div id="typeSelector" class="type-selector" role="radiogroup" aria-label="Tipo de registro">
+              <button type="button" class="type-pill active" data-type="password">Contraseña</button>
+              <button type="button" class="type-pill" data-type="database">Base de datos</button>
+              <button type="button" class="type-pill" data-type="server">Servidor</button>
+              <button type="button" class="type-pill" data-type="secret">API / Clave</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field flex-2">
+              <label for="entryTitle" id="entryTitleLabel">Aplicación o sitio *</label>
+              <input type="text" id="entryTitle" placeholder="Ej. Gmail, Prod DB, VPS AWS" required />
+            </div>
+            <div class="field flex-1" id="envField">
+              <label for="entryEnv">Entorno</label>
+              <select id="entryEnv">
+                <option value="">Ninguno</option>
+                <option value="Prod">Prod</option>
+                <option value="Staging">Staging</option>
+                <option value="Dev">Dev</option>
+                <option value="Local">Local</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Campos exclusivos: CONTRASEÑA -->
+          <div id="fieldsPassword" class="type-section">
+            <div class="field">
+              <label for="entryCategory">Categoría</label>
+              <select id="entryCategory">
+                <option value="General">General</option>
+                <option value="Correo">Correo</option>
+                <option value="Redes">Redes</option>
+                <option value="Bancos">Bancos</option>
+                <option value="Trabajo">Trabajo</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="entryUrl">URL o dirección (opcional)</label>
+              <input type="text" id="entryUrl" placeholder="https://ejemplo.com" />
+            </div>
+          </div>
+
+          <!-- Campos exclusivos: BASE DE DATOS -->
+          <div id="fieldsDatabase" class="type-section hidden">
+            <div class="field-row">
+              <div class="field flex-2">
+                <label for="dbEngine">Motor de BD *</label>
+                <select id="dbEngine">
+                  <option value="PostgreSQL">PostgreSQL</option>
+                  <option value="MySQL">MySQL</option>
+                  <option value="MariaDB">MariaDB</option>
+                  <option value="MongoDB">MongoDB</option>
+                  <option value="SQL Server">SQL Server</option>
+                  <option value="Redis">Redis</option>
+                  <option value="Oracle">Oracle</option>
+                  <option value="SQLite">SQLite</option>
+                </select>
+              </div>
+              <div class="field flex-1">
+                <label for="dbSsl">SSL</label>
+                <select id="dbSsl">
+                  <option value="Prefer">Prefer</option>
+                  <option value="Require">Require</option>
+                  <option value="Disable">Disable</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field flex-2">
+                <label for="dbHost">Host / IP *</label>
+                <input type="text" id="dbHost" placeholder="db.miempresa.com o 192.168.1.10" />
+              </div>
+              <div class="field flex-1">
+                <label for="dbPort">Puerto</label>
+                <input type="text" id="dbPort" inputmode="numeric" placeholder="5432" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="dbName">Nombre de la base de datos</label>
+              <input type="text" id="dbName" placeholder="Ej. facturacion_prod" />
+            </div>
+          </div>
+
+          <!-- Campos exclusivos: SERVIDOR -->
+          <div id="fieldsServer" class="type-section hidden">
+            <div class="field-row">
+              <div class="field flex-1">
+                <label for="srvProtocol">Protocolo</label>
+                <select id="srvProtocol">
+                  <option value="SSH">SSH</option>
+                  <option value="SFTP">SFTP</option>
+                  <option value="RDP">RDP</option>
+                  <option value="FTP">FTP</option>
+                  <option value="HTTPS">Panel Web</option>
+                </select>
+              </div>
+              <div class="field flex-1">
+                <label for="srvPort">Puerto</label>
+                <input type="text" id="srvPort" inputmode="numeric" placeholder="22" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="srvHost">Host / IP del servidor *</label>
+              <input type="text" id="srvHost" placeholder="Ej. 203.0.113.10 o vps.dominio.com" />
+            </div>
+          </div>
+
+          <!-- Campos comunes Usuario / Contraseña (para password, database, server) -->
+          <div id="fieldsCredentials">
+            <div class="field">
+              <label for="entryUser" id="entryUserLabel">Usuario o correo *</label>
+              <input type="text" id="entryUser" placeholder="Ej. admin, root, postgres o correo" />
+            </div>
+
+            <div class="field">
+              <label for="entryPass" id="entryPassLabel">Contraseña *</label>
+              <div class="input-group">
+                <input type="password" id="entryPass" placeholder="Escribe o genera una clave" />
+                <button
+                  type="button"
+                  class="icon-btn toggle-visibility"
+                  data-target="entryPass"
+                  aria-label="Mostrar u ocultar contraseña"
+                >
+                  Ver
+                </button>
+              </div>
+              <button type="button" id="generatePassBtn" class="link-btn">
+                Generar clave segura (18 caracteres)
+              </button>
+            </div>
+          </div>
+
+          <!-- Clave privada SSH / PEM (solo servidor) -->
+          <div id="fieldsServerKey" class="type-section hidden">
+            <div class="field">
+              <label for="srvPrivateKey">Clave privada SSH / PEM (opcional)</label>
+              <textarea id="srvPrivateKey" class="mono-input" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+            </div>
+          </div>
+
+          <!-- Campos exclusivos: API / SECRETO -->
+          <div id="fieldsSecret" class="type-section hidden">
+            <div class="field">
+              <label for="secEndpoint">Endpoint / URL del servicio (opcional)</label>
+              <input type="text" id="secEndpoint" placeholder="https://api.servicio.com/v1" />
+            </div>
+            <div class="field">
+              <label for="secApiKey">API Key / Client ID</label>
+              <input type="text" id="secApiKey" class="mono-input" placeholder="pk_live_... o client_id" />
+            </div>
+            <div class="field">
+              <label for="secValue">Secret / Token / JWT</label>
+              <div class="input-group">
+                <input type="password" id="secValue" class="mono-input" placeholder="sk_live_... o token secreto" />
+                <button
+                  type="button"
+                  class="icon-btn toggle-visibility"
+                  data-target="secValue"
+                  aria-label="Mostrar u ocultar secreto"
+                >
+                  Ver
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="entryNotes">Notas / configuración extra (opcional)</label>
+            <textarea id="entryNotes" rows="2" placeholder="Ej. VPN requerida, variables .env, ruta de backup..."></textarea>
+          </div>
+
+          <p id="entryError" class="error-msg hidden" role="alert"></p>
+
+          <div class="modal-actions">
+            <button type="button" id="cancelModalBtn" class="btn btn-secondary">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar cifrado</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================================================= -->
+    <!-- MODAL AJUSTES: HUELLA, ACTUALIZACIONES OTA, BACKUP -->
+    <!-- ================================================= -->
+    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="modal-header">
+          <h2 id="settingsTitle">Ajustes y Seguridad</h2>
+          <button type="button" id="closeSettingsBtn" class="icon-btn" aria-label="Cerrar ajustes">✕</button>
+        </div>
+
+        <!-- 1. Huella dactilar -->
+        <section class="settings-block">
+          <div class="settings-block-head">
+            <h3>Huella dactilar</h3>
+            <span id="bioBadge" class="badge">Comprobando...</span>
+          </div>
+          <p id="bioStatusText" class="settings-desc">
+            Desbloquea tu bóveda en Android usando tu huella sin escribir tu clave maestra cada vez.
+          </p>
+          <button type="button" id="bioToggleBtn" class="btn btn-primary btn-block">
+            Activar huella dactilar
+          </button>
+        </section>
+
+        <!-- 2. Actualizaciones sin reinstalar (OTA) -->
+        <section class="settings-block">
+          <div class="settings-block-head">
+            <h3>Actualizaciones sin reinstalar</h3>
+            <span id="otaVersionBadge" class="badge">v1.1.0</span>
+          </div>
+          <p class="settings-desc">
+            Pega la URL HTTPS de tu archivo <code>update.json</code> (por ejemplo en GitHub Pages) para recibir mejoras sin volver a instalar el APK.
+          </p>
+
+          <div class="field">
+            <label for="otaUrlInput">URL de actualizaciones (HTTPS)</label>
+            <input
+              type="text"
+              id="otaUrlInput"
+              placeholder="https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/update.json"
+            />
+          </div>
+
+          <div class="settings-row">
+            <button type="button" id="saveOtaUrlBtn" class="btn btn-secondary">Guardar URL</button>
+            <button type="button" id="checkOtaBtn" class="btn btn-primary">Buscar actualización</button>
+          </div>
+
+          <div id="otaResultBox" class="ota-result hidden">
+            <p id="otaResultText"></p>
+            <button type="button" id="applyOtaBtn" class="btn btn-primary btn-block hidden">
+              Descargar y aplicar ahora
+            </button>
+          </div>
+
+          <button type="button" id="resetOtaBtn" class="link-btn hidden">
+            Restaurar a la versión original del APK
+          </button>
+        </section>
+
+        <!-- 3. Respaldo local cifrado -->
+        <section class="settings-block">
+          <div class="settings-block-head">
+            <h3>Respaldo cifrado local</h3>
+          </div>
+          <p class="settings-desc">
+            Exporta o restaura tu bóveda en un archivo <code>.json</code> cifrado con AES-256.
+          </p>
+          <div class="settings-row">
+            <button type="button" id="exportBackupBtn" class="btn btn-secondary">Exportar (.json)</button>
+            <button type="button" id="importBackupBtn" class="btn btn-secondary">Importar (.json)</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Input oculto para importar respaldo JSON -->
+    <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+
+    <!-- Notificación breve (toast) -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

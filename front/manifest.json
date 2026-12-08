@@ -1,0 +1,11 @@
+{
+  "name": "Mis Contraseñas",
+  "short_name": "Contraseñas",
+  "description": "Registro local y cifrado de contraseñas para Android.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "lang": "es"
+}

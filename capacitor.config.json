@@ -1,0 +1,12 @@
+{
+  "appId": "com.miscontrasenas.app",
+  "appName": "Mis Contraseñas",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0b1120",
+    "allowMixedContent": false
+  }
+}
