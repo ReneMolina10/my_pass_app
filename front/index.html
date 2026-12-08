@@ -17,6 +17,15 @@
       <strong>Contexto no seguro:</strong> Ejecuta <code>npm start</code> o usa la app Android para activar el cifrado local AES-256.
     </div>
 
+    <!-- Aviso global al inicio cuando existe una nueva versión OTA disponible -->
+    <div id="otaBanner" class="ota-banner hidden" role="status" aria-live="polite">
+      <div class="ota-banner-info">
+        <strong id="otaBannerTitle">Existe una nueva versión disponible</strong>
+        <span id="otaBannerText" class="ota-banner-sub"></span>
+      </div>
+      <button type="button" id="otaBannerBtn" class="btn btn-primary btn-xs">Actualizar</button>
+    </div>
+
     <!-- ================================================= -->
     <!-- PANTALLA 1: INICIO / HUELLA O CLAVE MAESTRA       -->
     <!-- ================================================= -->
@@ -120,7 +129,7 @@
 
       <footer class="security-note">
         <span class="dot"></span>
-        <span id="authVersionLabel">v1.2.1 · Cifrado local AES-256-GCM</span>
+        <span id="authVersionLabel">v1.2.2 · Cifrado local AES-256-GCM</span>
       </footer>
     </main>
 
@@ -160,12 +169,6 @@
           </button>
         </div>
       </header>
-
-      <!-- Banner discreto si hay una actualización OTA lista -->
-      <div id="otaBanner" class="ota-banner hidden">
-        <span id="otaBannerText">Nueva actualización disponible</span>
-        <button type="button" id="otaBannerBtn" class="btn btn-primary btn-xs">Actualizar</button>
-      </div>
 
       <div class="search-wrap">
         <input
@@ -428,7 +431,7 @@
         <section class="settings-block">
           <div class="settings-block-head">
             <h3>Actualizaciones sin reinstalar</h3>
-            <span id="otaVersionBadge" class="badge">v1.2.1</span>
+            <span id="otaVersionBadge" class="badge">v1.2.2</span>
           </div>
           <p class="settings-desc">
             Pega la URL HTTPS de tu archivo <code>update.json</code> (por ejemplo en GitHub Pages) para recibir mejoras sin volver a instalar el APK.

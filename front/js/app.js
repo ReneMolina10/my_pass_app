@@ -52,6 +52,7 @@ const ui = {
   settingsBtn: document.getElementById("settingsBtn"),
   lockBtn: document.getElementById("lockBtn"),
   otaBanner: document.getElementById("otaBanner"),
+  otaBannerTitle: document.getElementById("otaBannerTitle"),
   otaBannerText: document.getElementById("otaBannerText"),
   otaBannerBtn: document.getElementById("otaBannerBtn"),
   searchInput: document.getElementById("searchInput"),
@@ -129,6 +130,7 @@ const state = {
   bioStatus: { supported: false, available: false, enabled: false, reason: "" },
   otaInfo: { supported: false, activeVersion: backend.APP_VERSION, isUsingOta: false, updateUrl: "" },
   pendingOta: null,
+  lastOtaCheckAt: 0,
   toastTimer: null,
   inactivityTimer: null,
   autoBioAttempted: false,
@@ -266,14 +268,23 @@ async function refreshOtaInfo() {
   }
 }
 
-async function silentCheckOtaOnUnlock() {
+async function silentCheckOta(force = false) {
   if (!state.otaInfo.supported || !state.otaInfo.updateUrl) return;
+  const now = Date.now();
+  if (!force && now - state.lastOtaCheckAt < 60000) return;
+  state.lastOtaCheckAt = now;
+
   try {
     const result = await backend.updater.checkUpdate(state.otaInfo.updateUrl);
     if (result?.hasUpdate) {
       state.pendingOta = result;
-      ui.otaBannerText.textContent = `Actualización v${result.remoteVersion} lista`;
+      ui.otaBannerTitle.textContent = `Existe una nueva versión (v${result.remoteVersion})`;
+      ui.otaBannerText.textContent = result.notes || "Lista para instalar sin reinstalar la app";
+      ui.otaBannerBtn.textContent = "Actualizar";
+      ui.otaBannerBtn.disabled = false;
       ui.otaBanner.classList.remove("hidden");
+    } else {
+      ui.otaBanner.classList.add("hidden");
     }
   } catch {
     // Sin conexión o error silencioso: la app sigue 100% offline.
@@ -284,6 +295,7 @@ async function applyPendingOta() {
   if (!state.pendingOta) return;
   ui.applyOtaBtn.disabled = true;
   ui.otaBannerBtn.disabled = true;
+  ui.otaBannerBtn.textContent = "Actualizando...";
   showToast(`Descargando v${state.pendingOta.remoteVersion}...`);
   try {
     await backend.updater.downloadAndApply(state.pendingOta);
@@ -292,6 +304,7 @@ async function applyPendingOta() {
     showToast(err?.message || "No se pudo aplicar la actualización");
     ui.applyOtaBtn.disabled = false;
     ui.otaBannerBtn.disabled = false;
+    ui.otaBannerBtn.textContent = "Actualizar";
   }
 }
 
@@ -325,7 +338,7 @@ function showVaultScreen() {
   ui.vaultScreen.classList.remove("hidden");
   renderEntries();
   resetInactivityTimer();
-  silentCheckOtaOnUnlock();
+  silentCheckOta();
 }
 
 function lockVault(reason = "Bóveda bloqueada") {
@@ -1048,9 +1061,15 @@ function bindEvents() {
     }
   });
 
-  // Inactividad
+  // Inactividad y comprobación OTA al volver a abrir la app
   ["click", "keydown", "touchstart"].forEach((evt) => {
     document.addEventListener(evt, resetInactivityTimer, { passive: true });
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      silentCheckOta();
+    }
   });
 }
 
@@ -1068,6 +1087,9 @@ async function init() {
   await Promise.all([refreshOtaInfo(), refreshBiometricStatus()]);
   updateAuthScreenMode();
   bindEvents();
+
+  // Comprobar si existe una nueva versión disponible desde el inicio
+  silentCheckOta(true);
 
   // Si ya hay bóveda y huella activa, ofrecer el diálogo biométrico al abrir
   if (state.vaultExists && state.bioStatus.available && state.bioStatus.enabled && !state.autoBioAttempted) {

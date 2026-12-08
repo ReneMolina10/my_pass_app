@@ -1,7 +1,7 @@
 {
-  "version": "1.2.1",
-  "notes": "Iconos de Ajustes y Bloquear en el header",
-  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.2.1.zip",
-  "sha256": "99b40452b9f3e48e936fdeeee3541569953a4e710ddcc73b6459ccc4ab6ee134",
-  "publishedAt": "2026-12-08T02:22:27.652Z"
+  "version": "1.2.2",
+  "notes": "Aviso al inicio cuando existe una nueva version con boton Actualizar",
+  "bundleUrl": "https://raw.githubusercontent.com/ReneMolina10/my_pass_app/main/release/bundle-1.2.2.zip",
+  "sha256": "3f953fcd35c91656d43a72527fa6fe579455b827e5652ed6ddc83dcb4de08161",
+  "publishedAt": "2026-12-08T02:27:57.569Z"
 }
